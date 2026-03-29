@@ -1,0 +1,77 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user-specific settings and aggregate statistics.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "The unique Firebase Auth ID." },
+        "displayName": { "type": "string", "description": "User's display name." },
+        "email": { "type": "string", "format": "email", "description": "User's email address." },
+        "photoURL": { "type": "string", "description": "URL to user's profile picture." },
+        "nativeLang": { "type": "string", "enum": ["English", "Spanish", "Italian", "French", "German"], "description": "User's native language (L1)." },
+        "targetLang": { "type": "string", "enum": ["English", "Spanish", "Italian", "French", "German"], "description": "User's target language (L2)." },
+        "activeLang": { "type": "string", "enum": ["English", "Spanish", "Italian", "French", "German"], "description": "Currently selected study language." },
+        "totalMastery": { "type": "number", "description": "Aggregated mastery score across all units." },
+        "lastActive": { "type": "string", "format": "date-time", "description": "ISO 8601 timestamp of last activity." }
+      },
+      "required": ["uid", "email"]
+    },
+    "LexicalUnit": {
+      "title": "Lexical Unit",
+      "description": "A specific chunk, bundle, or phrase being mastered by the user.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Owner's UID." },
+        "text": { "type": "string", "description": "The lexical chunk text." },
+        "lang": { "type": "string", "enum": ["English", "Spanish", "Italian", "French", "German"] },
+        "type": { "type": "string", "enum": ["Lemma", "Chunk", "Bundle", "Collocation", "Term"] },
+        "mastery": { "type": "number", "description": "Current mastery level (0-100)." },
+        "masteryGoal": { "type": "number", "description": "Target mastery level." },
+        "nextReview": { "type": "string", "format": "date-time", "description": "Next scheduled review time." },
+        "lastPracticed": { "type": "string", "format": "date-time", "description": "Last time this unit was practiced." },
+        "addedAt": { "type": "string", "format": "date-time", "description": "When the unit was added to the lexicon." },
+        "definition": { "type": "string" },
+        "ipa": { "type": "string" },
+        "freq": { "type": "string", "enum": ["High", "Mid", "Low"] },
+        "alert": { "type": "boolean" },
+        "tags": { "type": "array", "items": { "type": "string" } },
+        "etymology": { "type": "string" },
+        "translation": { "type": "string" },
+        "note": { "type": "string" },
+        "collocations": { "type": "array", "items": { "type": "string" } },
+        "audioUrl": { "type": "string" }
+      },
+      "required": ["uid", "text", "lang", "type", "mastery"]
+    },
+    "PracticeSession": {
+      "title": "Practice Session",
+      "description": "A log of a single practice session for a lexical unit.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "User's UID." },
+        "unitId": { "type": "string", "description": "ID of the LexicalUnit practiced." },
+        "timestamp": { "type": "string", "format": "date-time", "description": "When the session occurred." },
+        "accuracy": { "type": "number", "description": "Accuracy score (0-1)." },
+        "mastery": { "type": "number", "description": "New mastery level." },
+        "masteryChange": { "type": "number", "description": "Change in mastery level." },
+        "exerciseType": { "type": "string", "enum": ["fill", "sentence", "flashcard", "pronunciation"] }
+      },
+      "required": ["uid", "unitId", "timestamp", "mastery"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/users/{userId}/lexical_units/{unitId}": {
+      "schema": "LexicalUnit",
+      "description": "User's individual lexical units."
+    },
+    "/users/{userId}/practice_history/{sessionId}": {
+      "schema": "PracticeSession",
+      "description": "History of practice sessions for a user."
+    }
+  }
+}

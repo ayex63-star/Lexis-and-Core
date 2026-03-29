@@ -1,0 +1,7 @@
+{
+  "name": "Lexis and Core",
+  "description": "High-performance, multi-language CAT and Corpus Engine supporting EN, ES, IT, FR, DE.",
+  "requestFramePermissions": [
+    "microphone"
+  ]
+}

@@ -1,0 +1,161 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: /users/{userId}
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required) - The unique Firebase Auth ID.
+    //   - displayName: string (optional) - User's display name.
+    //   - email: string (required, format: email) - User's email address.
+    //   - photoURL: string (optional) - URL to user's profile picture.
+    //   - activeLang: string (enum: English, Spanish, Italian, French, German) - Currently selected study language.
+    //   - totalMastery: number (optional) - Aggregated mastery score across all units.
+    //   - lastActive: string (format: date-time) - ISO 8601 timestamp of last activity.
+    //
+    // Collection: /users/{userId}/lexical_units/{unitId}
+    // Document ID: auto-generated
+    // Fields:
+    //   - uid: string (required) - Owner's UID.
+    //   - text: string (required) - The lexical chunk text.
+    //   - lang: string (required, enum: English, Spanish, Italian, French, German)
+    //   - type: string (required, enum: Chunk, Bundle, Collocation)
+    //   - mastery: number (required) - Current mastery level (0-100).
+    //   - nextReview: string (format: date-time) - Next scheduled review time.
+    //   - lastPracticed: string (format: date-time) - Last time this unit was practiced.
+    //   - addedAt: string (format: date-time) - When the unit was added to the lexicon.
+    //
+    // Collection: /users/{userId}/practice_history/{sessionId}
+    // Document ID: auto-generated
+    // Fields:
+    //   - uid: string (required) - User's UID.
+    //   - unitId: string (required) - ID of the LexicalUnit practiced.
+    //   - timestamp: string (required, format: date-time) - When the session occurred.
+    //   - accuracy: number (optional) - Accuracy score (0-1).
+    //   - mastery: number (required) - New mastery level.
+    //   - masteryChange: number (optional) - Change in mastery level.
+    //   - exerciseType: string (enum: fill, sentence, flashcard, pronunciation)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+          (request.auth.token.email == "Ayex63@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Domain Validators
+    
+    function isValidUserProfile(data) {
+      return hasRequiredFields(['uid', 'email']) &&
+             hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'nativeLang', 'targetLang', 'activeLang', 'totalMastery', 'lastActive', 'role']) &&
+             data.uid == request.auth.uid &&
+             isValidEmail(data.email) &&
+             (!('nativeLang' in data) || data.nativeLang in ['English', 'Spanish', 'Italian', 'French', 'German']) &&
+             (!('targetLang' in data) || data.targetLang in ['English', 'Spanish', 'Italian', 'French', 'German']) &&
+             (!('activeLang' in data) || data.activeLang in ['English', 'Spanish', 'Italian', 'French', 'German']) &&
+             (!('totalMastery' in data) || data.totalMastery is number) &&
+             (!('lastActive' in data) || isValidDateString(data.lastActive));
+    }
+
+    function isValidLexicalUnit(data) {
+      return hasRequiredFields(['uid', 'text', 'lang', 'type', 'mastery']) &&
+             hasOnlyAllowedFields(['uid', 'text', 'lang', 'type', 'mastery', 'masteryGoal', 'nextReview', 'lastPracticed', 'addedAt', 'definition', 'ipa', 'freq', 'alert', 'tags', 'etymology', 'note', 'collocations', 'audioUrl', 'translation']) &&
+             data.uid == request.auth.uid &&
+             data.text is string && data.text.size() > 0 && data.text.size() < 500 &&
+             data.lang in ['English', 'Spanish', 'Italian', 'French', 'German'] &&
+             data.type in ['Lemma', 'Chunk', 'Bundle', 'Collocation', 'Term'] &&
+             data.mastery is number && data.mastery >= 0 && data.mastery <= 100 &&
+             (!('masteryGoal' in data) || data.masteryGoal is number) &&
+             (!('nextReview' in data) || isValidDateString(data.nextReview)) &&
+             (!('lastPracticed' in data) || isValidDateString(data.lastPracticed)) &&
+             (!('addedAt' in data) || isValidDateString(data.addedAt)) &&
+             (!('definition' in data) || (data.definition is string && data.definition.size() < 2000)) &&
+             (!('ipa' in data) || (data.ipa is string && data.ipa.size() < 200)) &&
+             (!('freq' in data) || data.freq in ['High', 'Mid', 'Low']) &&
+             (!('alert' in data) || data.alert is bool) &&
+             (!('tags' in data) || (data.tags is list && data.tags.size() < 50)) &&
+             (!('etymology' in data) || (data.etymology is string && data.etymology.size() < 2000)) &&
+             (!('translation' in data) || (data.translation is string && data.translation.size() < 2000)) &&
+             (!('note' in data) || (data.note is string && data.note.size() < 2000)) &&
+             (!('collocations' in data) || (data.collocations is list && data.collocations.size() < 100)) &&
+             (!('audioUrl' in data) || (data.audioUrl is string && data.audioUrl.size() < 1000));
+    }
+
+    function isValidPracticeSession(data) {
+      return hasRequiredFields(['uid', 'unitId', 'timestamp', 'mastery']) &&
+             hasOnlyAllowedFields(['uid', 'unitId', 'timestamp', 'accuracy', 'mastery', 'masteryChange', 'exerciseType']) &&
+             data.uid == request.auth.uid &&
+             data.unitId is string && data.unitId.size() > 0 && data.unitId.size() < 100 &&
+             isValidDateString(data.timestamp) &&
+             (!('accuracy' in data) || (data.accuracy is number && data.accuracy >= 0 && data.accuracy <= 1)) &&
+             (!('mastery' in data) || (data.mastery is number && data.mastery >= 0 && data.mastery <= 100)) &&
+             (!('masteryChange' in data) || data.masteryChange is number) &&
+             (!('exerciseType' in data) || data.exerciseType in ['fill', 'sentence', 'flashcard', 'pronunciation']);
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data) && (!('role' in request.resource.data) || isAdmin());
+      allow update: if isOwner(userId) && isValidUserProfile(request.resource.data) && (request.resource.data.role == resource.data.role || isAdmin());
+      allow delete: if isAdmin();
+
+      match /lexical_units/{unitId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidLexicalUnit(request.resource.data);
+        allow update: if isOwner(userId) && isValidLexicalUnit(request.resource.data);
+        allow delete: if isOwner(userId) || isAdmin();
+      }
+
+      match /practice_history/{sessionId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isOwner(userId) && isValidPracticeSession(request.resource.data);
+        allow update: if isOwner(userId) && isValidPracticeSession(request.resource.data);
+        allow delete: if isAdmin();
+      }
+    }
+
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
